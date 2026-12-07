@@ -257,9 +257,16 @@
   }
 
   function cardHTML(p) {
+    /* 카드 주요 기능은 듣기·보여주기 두 가지 — 동일 너비 2열 그리드, 아이콘+텍스트 가로 정렬.
+       즐겨찾기 ☆는 카드 우측 상단. */
     return '' +
       '<article class="card" data-id="' + p.id + '">' +
-        '<p class="ko">' + esc(p.ko) + '</p>' +
+        '<div class="card-hd">' +
+          '<p class="ko">' + esc(p.ko) + '</p>' +
+          '<button class="star" type="button" data-act="fav" data-id="' + p.id + '" aria-pressed="' + (isFav(p.id) ? 'true' : 'false') + '" aria-label="즐겨찾기">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>' +
+          '</button>' +
+        '</div>' +
         '<p class="jp" lang="ja">' + esc(p.jp) + '</p>' +
         '<p class="rom">' + esc(p.rom) + '</p>' +
         (p.note ? '<p class="note">' + esc(p.note) + '</p>' : '') +
@@ -267,14 +274,11 @@
           '<button class="play" type="button" data-act="play" data-id="' + p.id + '" aria-label="듣기">' +
             '<svg class="p-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>' +
             '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' +
-          '<span class="pl-t">듣기</span>' +
+            '<span class="pl-t">듣기</span>' +
           '</button>' +
-          '<button class="big" type="button" data-act="big" data-id="' + p.id + '">' +
+          '<button class="show" type="button" data-act="show" data-id="' + p.id + '" aria-label="보여주기">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 20h5v-5M20 9V4h-5M4 15v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-            '<span>크게 보기</span>' +
-          '</button>' +
-          '<button class="star" type="button" data-act="fav" data-id="' + p.id + '" aria-pressed="' + (isFav(p.id) ? 'true' : 'false') + '" aria-label="즐겨찾기">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>' +
+            '<span>보여주기</span>' +
           '</button>' +
         '</div>' +
       '</article>';
@@ -435,7 +439,7 @@
     var id = b.getAttribute('data-id');
     if (act === 'play') {
       play(id);
-    } else if (act === 'big') {
+    } else if (act === 'show') {
       openSheet(id);
     } else if (act === 'fav') {
       var i = favs.indexOf(id);
