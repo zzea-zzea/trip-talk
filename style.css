@@ -80,6 +80,7 @@
   .kicker{
     display:block;font-family:var(--mono);font-size:10px;font-weight:700;
     letter-spacing:.07em;color:var(--muted);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;
   }
   .kicker span{opacity:.55;margin:0 2px}
   .hd h1{margin-top:3px;font-size:20px;font-weight:800;letter-spacing:-.035em;line-height:1.25}
