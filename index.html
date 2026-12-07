@@ -43,6 +43,12 @@
 
 <main class="wrap" id="main">
   <p class="cnt" id="cnt"></p>
+  <div class="mine-bar" id="mineBar" hidden>
+    <button class="add" id="addMine" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>새 문장 추가</span>
+    </button>
+  </div>
   <div class="list" id="list"></div>
   <p class="empty" id="empty" hidden>
     <b>찾는 문장이 없어요</b>
@@ -68,6 +74,52 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
       <span>듣기</span>
     </button>
+  </div>
+</div>
+
+<div class="edit" id="edit" role="dialog" aria-modal="true" aria-labelledby="edTitle" hidden>
+  <div class="ed-hd">
+    <h2 id="edTitle">새 문장</h2>
+    <button class="ed-x" id="edX" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <form class="ed-form" id="edForm" novalidate>
+    <label class="fld fld-jp">
+      <span class="fld-k">일본어 문장 <b>필수</b></span>
+      <textarea id="edJp" rows="2" lang="ja" placeholder="예) これはいくらですか？" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    </label>
+    <label class="fld">
+      <span class="fld-k">한국어 뜻 <b>필수</b></span>
+      <textarea id="edKo" rows="2" placeholder="예) 이거 얼마예요?" autocomplete="off"></textarea>
+    </label>
+    <label class="fld">
+      <span class="fld-k">한글 발음 <i>선택</i></span>
+      <input id="edRom" type="text" placeholder="예) 코레, 이쿠라데스카" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
+    </label>
+    <label class="fld">
+      <span class="fld-k">메모 <i>선택</i></span>
+      <input id="edNote" type="text" placeholder="예) 가게에 들어가며" autocomplete="off" enterkeyhint="done">
+    </label>
+    <p class="ed-err" id="edErr" role="alert" hidden>일본어 문장과 한국어 뜻을 입력해 주세요.</p>
+    <div class="ed-ft">
+      <button class="btn-ghost" id="edCancel" type="button">취소</button>
+      <button class="btn-fill" id="edSave" type="submit">저장</button>
+    </div>
+    <p class="ed-tip">듣기는 기기 음성으로 읽어 줘요. 저장한 문장은 내 문장 탭에서만 고치거나 지울 수 있어요.</p>
+  </form>
+</div>
+
+<div class="conf" id="conf" role="dialog" aria-modal="true" aria-labelledby="cfTitle" hidden>
+  <div class="cf-box">
+    <h2 id="cfTitle">이 문장을 지울까요?</h2>
+    <p class="cf-jp" id="cfJp" lang="ja"></p>
+    <p class="cf-ko" id="cfKo"></p>
+    <p class="cf-note">지운 문장은 되돌릴 수 없어요.</p>
+    <div class="cf-ft">
+      <button class="btn-ghost" id="cfNo" type="button">취소</button>
+      <button class="btn-danger" id="cfYes" type="button">삭제</button>
+    </div>
   </div>
 </div>
 

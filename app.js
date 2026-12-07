@@ -6,11 +6,22 @@
   var LS = window.localStorage;
   var FAV_KEY = 'phrase_favs';
   var SPD_KEY = 'phrase_speed';
+  /* 내 문장 — 문장마다 'phrase_mine:{id}' 키 하나에 JSON({jp,ko,rom,note,t})으로 저장한다.
+     목록 전체를 한 키에 담지 않아서 기기끼리 겹쳐도 서로 덮어쓰지 않는다. */
+  var MINE_PREFIX = 'phrase_mine:';
 
   var CATS = window.PHRASE_CATS || [];
   var LIST = window.PHRASES || [];
+  var mine = [];
   var BY_ID = {};
-  LIST.forEach(function (p) { BY_ID[p.id] = p; });
+  var ITEMS = [];
+
+  function rebuildData() {
+    BY_ID = {};
+    ITEMS = LIST.slice();
+    LIST.forEach(function (p) { BY_ID[p.id] = p; });
+    mine.forEach(function (p) { BY_ID[p.id] = p; ITEMS.push(p); });
+  }
 
   /* ---------- state ---------- */
   var state = { cat: 'all', q: '', favOnly: false, speed: 1 };
@@ -29,6 +40,54 @@
     try { LS.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
   }
   function isFav(id) { return favs.indexOf(id) !== -1; }
+
+  /* ---------- 내 문장 저장 ---------- */
+  function loadMine() {
+    var out = [];
+    try {
+      for (var i = 0; i < LS.length; i++) {
+        var k = LS.key(i);
+        if (!k || k.indexOf(MINE_PREFIX) !== 0) continue;
+        try {
+          var o = JSON.parse(LS.getItem(k));
+          if (!o || typeof o.jp !== 'string' || typeof o.ko !== 'string') continue;
+          if (!o.jp.trim() || !o.ko.trim()) continue;
+          out.push({
+            id: k.slice(MINE_PREFIX.length),
+            jp: o.jp, ko: o.ko,
+            rom: typeof o.rom === 'string' ? o.rom : '',
+            note: typeof o.note === 'string' ? o.note : '',
+            mine: true,
+            t: +o.t || 0
+          });
+        } catch (e) {}
+      }
+    } catch (e) {}
+    out.sort(function (a, b) { return (b.t - a.t) || (a.id < b.id ? 1 : -1); });
+    return out;
+  }
+
+  function saveMine(p) {
+    try {
+      LS.setItem(MINE_PREFIX + p.id, JSON.stringify({ jp: p.jp, ko: p.ko, rom: p.rom, note: p.note, t: p.t }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function removeMine(id) {
+    try { LS.removeItem(MINE_PREFIX + id); } catch (e) {}
+    var i = favs.indexOf(id);
+    if (i !== -1) { favs.splice(i, 1); saveFavs(); }
+  }
+
+  function reloadMine() {
+    mine = loadMine();
+    rebuildData();
+  }
+
+  function newMineId() {
+    return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
 
   /* ---------- helpers ---------- */
   function esc(s) {
@@ -156,6 +215,45 @@
     } catch (e) { return false; }
   }
 
+  /* 사용자가 직접 추가한 문장은 녹음 파일이 없어 기기 음성(speechSynthesis)으로 읽는다.
+     iOS 웹뷰처럼 음성이 막힌 환경에서는 몇 초 안에 onstart가 오지 않으므로 그때 안내로 바꾼다. */
+  var VOICE_NOTICE = '직접 추가한 문장은 기기 음성이 지원되는 브라우저에서 들을 수 있어요';
+
+  function voiceNotice(token) {
+    if (token !== playToken) return;
+    clearWatchdog();
+    curId = null;
+    resetLabels();
+    toast(VOICE_NOTICE);
+  }
+
+  function speakMine(item) {
+    var token = ++playToken;
+    curId = item.id;
+    setPlaying(item.id);
+    if (ply) { try { ply.pause(); } catch (e) {} }
+    var synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { voiceNotice(token); return; }
+    try {
+      synth.cancel();
+      var u = new window.SpeechSynthesisUtterance(item.jp);
+      u.lang = 'ja-JP';
+      u.rate = state.speed || 1;
+      var v = pickJaVoice();
+      if (v) u.voice = v;
+      var started = false;
+      u.onstart = function () { started = true; clearWatchdog(); };
+      u.onend = function () { if (token === playToken) stopPlay(); };
+      u.onerror = function () { voiceNotice(token); };
+      synth.speak(u);
+      clearWatchdog();
+      watchdog = setTimeout(function () {
+        if (token !== playToken || started) return;
+        voiceNotice(token);
+      }, 1400);
+    } catch (e) { voiceNotice(token); }
+  }
+
   /* 파일을 두 번(경로 형태 2가지) 모두 불러오지 못했을 때만 여기로 온다. */
   function giveUp(item, token) {
     if (token !== playToken) return;
@@ -227,6 +325,12 @@
   function play(id) {
     var item = BY_ID[id];
     if (!item) return;
+    if (item.mine) {
+      var speaking = window.speechSynthesis && window.speechSynthesis.speaking;
+      if (curId === id && speaking) { stopPlay(); return; }
+      speakMine(item);
+      return;
+    }
     /* 실제로 소리가 나고 있을 때만 '정지'. 아직 불러오는 중이면 멈추지 않고 다시 튼다. */
     if (curId === id && ply && !ply.paused && ply.currentTime > 0.12) { stopPlay(); return; }
     startItem(item);
@@ -246,8 +350,9 @@
   /* ---------- render ---------- */
   function visibleList() {
     var q = norm(state.q);
-    return LIST.filter(function (p) {
-      if (state.cat !== 'all' && p.cat !== state.cat) return false;
+    return ITEMS.filter(function (p) {
+      if (state.cat === 'mine') { if (!p.mine) return false; }
+      else if (state.cat !== 'all' && p.cat !== state.cat) return false;
       if (state.favOnly && !isFav(p.id)) return false;
       if (!q) return true;
       return norm(p.ko).indexOf(q) !== -1 ||
@@ -256,7 +361,7 @@
     });
   }
 
-  function cardHTML(p) {
+  function cardHTML(p, manage) {
     /* 카드 주요 기능은 듣기·보여주기 두 가지 — 동일 너비 2열 그리드, 아이콘+텍스트 가로 정렬.
        즐겨찾기 ☆는 카드 우측 상단. */
     return '' +
@@ -281,6 +386,17 @@
             '<span>보여주기</span>' +
           '</button>' +
         '</div>' +
+        (manage && p.mine ?
+          '<div class="my-act">' +
+            '<button class="mini" type="button" data-act="edit" data-id="' + p.id + '" aria-label="수정">' +
+              '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5l3 3L8 19l-4 1 1-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' +
+              '<span>수정</span>' +
+            '</button>' +
+            '<button class="mini del" type="button" data-act="del" data-id="' + p.id + '" aria-label="삭제">' +
+              '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 4h4M8 7v12h8V7M11 10.5v5.5M13 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+              '<span>삭제</span>' +
+            '</button>' +
+          '</div>' : '') +
       '</article>';
   }
 
@@ -288,26 +404,39 @@
     var items = visibleList();
     var list = $('list');
     var html = '';
+    var manage = state.cat === 'mine';
 
     if (state.cat === 'all' && !state.q && !state.favOnly) {
+      var mineSub = items.filter(function (p) { return p.mine; });
+      if (mineSub.length) {
+        html += '<section class="grp"><h2 class="grp-h">내 문장' +
+                '<span class="n">' + mineSub.length + '</span></h2><div class="cards">' +
+                mineSub.map(function (p) { return cardHTML(p, false); }).join('') + '</div></section>';
+      }
       CATS.forEach(function (c) {
         var sub = items.filter(function (p) { return p.cat === c.id; });
         if (!sub.length) return;
         html += '<section class="grp"><h2 class="grp-h">' + esc(c.name) +
                 '<span class="n">' + sub.length + '</span></h2><div class="cards">' +
-                sub.map(cardHTML).join('') + '</div></section>';
+                sub.map(function (p) { return cardHTML(p, false); }).join('') + '</div></section>';
       });
     } else if (items.length) {
-      html = '<section class="grp"><div class="cards">' + items.map(cardHTML).join('') + '</div></section>';
+      html = '<section class="grp"><div class="cards">' + items.map(function (p) {
+        return cardHTML(p, manage);
+      }).join('') + '</div></section>';
     }
 
     list.innerHTML = html;
+    $('mineBar').hidden = !manage;
 
     $('empty').hidden = items.length > 0;
     if (!items.length) {
       var b = $('empty').querySelector('b');
       var s = $('empty').querySelector('span');
-      if (state.favOnly && !state.q) {
+      if (state.cat === 'mine' && !state.favOnly && !state.q) {
+        b.textContent = '아직 내 문장이 없어요';
+        s.textContent = '위의 새 문장 추가를 눌러 자주 쓰는 말을 담아 두세요.';
+      } else if (state.favOnly && !state.q) {
         b.textContent = '즐겨찾기한 문장이 없어요';
         s.textContent = '문장 카드 오른쪽 ☆을 누르면 여기에 모입니다.';
       } else if (state.favOnly) {
@@ -320,7 +449,7 @@
     }
 
     var label = state.favOnly ? '즐겨찾기' :
-      (state.cat === 'all' ? '전체' : catName(state.cat));
+      (state.cat === 'all' ? '전체' : state.cat === 'mine' ? '내 문장' : catName(state.cat));
     $('cnt').textContent = state.q
       ? (state.favOnly ? '즐겨찾기에서 검색 ' : '검색 ') + items.length + '건'
       : label + ' ' + items.length + '문장';
@@ -330,7 +459,8 @@
 
   function renderTabs() {
     var el = $('tabs');
-    var html = '<button class="tab on" type="button" role="tab" aria-selected="true" data-cat="all">전체</button>';
+    var html = '<button class="tab on" type="button" role="tab" aria-selected="true" data-cat="all">전체</button>' +
+               '<button class="tab" type="button" role="tab" aria-selected="false" data-cat="mine">내 문장</button>';
     CATS.forEach(function (c) {
       html += '<button class="tab" type="button" role="tab" aria-selected="false" data-cat="' +
               c.id + '">' + esc(c.name) + '</button>';
@@ -380,6 +510,101 @@
     $('sheet').removeAttribute('data-id');
     document.documentElement.classList.remove('lock');
     releaseAwake();
+  }
+
+  /* ---------- 내 문장 편집 ---------- */
+  var editingId = null;
+  var deleteId = null;
+
+  function openEditor(id) {
+    var p = id ? BY_ID[id] : null;
+    editingId = p ? p.id : null;
+    if (state.q) {                     /* 검색어 때문에 저장한 문장이 가려지지 않게 */
+      state.q = '';
+      $('q').value = '';
+      $('clr').hidden = true;
+    }
+    $('edTitle').textContent = p ? '문장 수정' : '새 문장';
+    $('edJp').value = p ? p.jp : '';
+    $('edKo').value = p ? p.ko : '';
+    $('edRom').value = p ? p.rom : '';
+    $('edNote').value = p ? p.note : '';
+    $('edErr').hidden = true;
+    $('edit').hidden = false;
+    document.documentElement.classList.add('lock');
+    setTimeout(function () {
+      try { $('edJp').focus(); } catch (e) {}
+    }, 80);
+  }
+
+  function closeEditor() {
+    if ($('edit').hidden) return;
+    $('edit').hidden = true;
+    editingId = null;
+    document.documentElement.classList.remove('lock');
+    try { $('edJp').blur(); $('edKo').blur(); $('edRom').blur(); $('edNote').blur(); } catch (e) {}
+  }
+
+  function editorError(msg, focusId) {
+    var el = $('edErr');
+    el.textContent = msg;
+    el.hidden = false;
+    try { $(focusId || 'edJp').focus(); } catch (e) {}
+  }
+
+  function saveEditor() {
+    var jp = $('edJp').value.trim();
+    var ko = $('edKo').value.trim();
+    if (!jp && !ko) { editorError('일본어 문장과 한국어 뜻을 입력해 주세요.', 'edJp'); return; }
+    if (!jp) { editorError('일본어 문장을 입력해 주세요.', 'edJp'); return; }
+    if (!ko) { editorError('한국어 뜻을 입력해 주세요.', 'edKo'); return; }
+
+    var wasEdit = !!editingId;
+    var old = editingId ? BY_ID[editingId] : null;
+    var rec = {
+      id: editingId || newMineId(),
+      jp: jp,
+      ko: ko,
+      rom: $('edRom').value.trim(),
+      note: $('edNote').value.trim(),
+      t: (old && old.t) ? old.t : Date.now()
+    };
+    if (!saveMine(rec)) {
+      editorError('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.', 'edJp');
+      return;
+    }
+    closeEditor();
+    reloadMine();
+    if (curId === rec.id) stopPlay();
+    render();
+    toast(wasEdit ? '문장을 고쳤어요' : '내 문장에 담았어요');
+  }
+
+  function askDelete(id) {
+    var p = BY_ID[id];
+    if (!p || !p.mine) return;
+    deleteId = id;
+    $('cfJp').textContent = p.jp;
+    $('cfKo').textContent = p.ko;
+    $('conf').hidden = false;
+    document.documentElement.classList.add('lock');
+  }
+
+  function closeConfirm() {
+    deleteId = null;
+    $('conf').hidden = true;
+    if ($('edit').hidden) document.documentElement.classList.remove('lock');
+  }
+
+  function doDelete() {
+    var id = deleteId;
+    if (!id) return;
+    closeConfirm();
+    if (curId === id) stopPlay();
+    removeMine(id);
+    reloadMine();
+    render();
+    toast('문장을 지웠어요');
   }
 
   /* ---------- events ---------- */
@@ -441,6 +666,10 @@
       play(id);
     } else if (act === 'show') {
       openSheet(id);
+    } else if (act === 'edit') {
+      openEditor(id);
+    } else if (act === 'del') {
+      askDelete(id);
     } else if (act === 'fav') {
       var i = favs.indexOf(id);
       if (i === -1) { favs.push(id); toast('즐겨찾기에 담았어요'); }
@@ -456,8 +685,30 @@
     var id = $('sheet').getAttribute('data-id');
     if (id) play(id);
   });
+
+  $('addMine').addEventListener('click', function () { openEditor(null); });
+  $('edX').addEventListener('click', closeEditor);
+  $('edCancel').addEventListener('click', closeEditor);
+  $('edForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveEditor();
+  });
+  ['edJp', 'edKo', 'edRom', 'edNote'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      if (!$('edErr').hidden) $('edErr').hidden = true;
+    });
+  });
+  $('cfNo').addEventListener('click', closeConfirm);
+  $('cfYes').addEventListener('click', doDelete);
+  $('conf').addEventListener('click', function (e) {
+    if (e.target === this) closeConfirm();
+  });
+
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('sheet').hidden) closeSheet();
+    if (e.key !== 'Escape') return;
+    if (!$('conf').hidden) { closeConfirm(); return; }
+    if (!$('edit').hidden) { closeEditor(); return; }
+    if (!$('sheet').hidden) closeSheet();
   });
 
   var bar = $('bar');
@@ -477,6 +728,7 @@
       x.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     renderTabs();
+    reloadMine();
     render();
   })();
 })();
