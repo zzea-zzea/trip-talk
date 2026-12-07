@@ -5,6 +5,7 @@
   audio[hidden],audio#ply{display:none}
 
   :root{
+    color-scheme:light;
     --bg:#F5F7FC;
     --surface:#FFFFFF;
     --surface-2:#F7F9FE;
@@ -29,29 +30,30 @@
     --font:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Hiragino Sans","Yu Gothic","Malgun Gothic","Noto Sans KR","Noto Sans JP",sans-serif;
     --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --bg:#0E131C;
-      --surface:#161E2B;
-      --surface-2:#1B2432;
-      --seg:#1E2734;
-      --ink:#ECF1FA;
-      --ink-2:#C4CEDE;
-      --jp:#F2F6FF;
-      --muted:#8B98AE;
-      --line:#26313F;
-      --line-2:#1E2734;
-      --accent:#7C97FF;
-      --accent-soft:#1B2540;
-      --on-accent:#0B1020;
-      --listen-bg:#1A2846;
-      --listen-bd:#5D93F5;
-      --listen-fg:#A9C4FF;
-      --listen-bg-on:#223A66;
-      --danger:#FF8A80;
-      --scrim:rgba(0,0,0,.6);
-      --shadow:0 6px 20px rgba(0,0,0,.34);
-    }
+  /* 다크 팔레트 — 수동 전환은 html[data-theme="dark"], 기기 설정은 head 인라인 스크립트가
+     같은 속성으로 먼저 확정한다(첫 페인트 전). 그래서 여기 한 곳만 고치면 된다. */
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#0E131C;
+    --surface:#161E2B;
+    --surface-2:#1B2432;
+    --seg:#1E2734;
+    --ink:#ECF1FA;
+    --ink-2:#C4CEDE;
+    --jp:#F2F6FF;
+    --muted:#8B98AE;
+    --line:#26313F;
+    --line-2:#1E2734;
+    --accent:#7C97FF;
+    --accent-soft:#1B2540;
+    --on-accent:#0B1020;
+    --listen-bg:#1A2846;
+    --listen-bd:#5D93F5;
+    --listen-fg:#A9C4FF;
+    --listen-bg-on:#223A66;
+    --danger:#FF8A80;
+    --scrim:rgba(0,0,0,.6);
+    --shadow:0 6px 20px rgba(0,0,0,.34);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{-webkit-text-size-adjust:100%}
@@ -82,9 +84,11 @@
   .kicker span{opacity:.55;margin:0 2px}
   .hd h1{margin-top:3px;font-size:20px;font-weight:800;letter-spacing:-.035em;line-height:1.25}
 
+  .hd-r{flex:0 0 auto;display:flex;align-items:center;gap:6px;margin-top:2px}
+
   .spd{
     flex:0 0 auto;display:flex;gap:2px;padding:2px;border-radius:10px;
-    background:var(--seg);margin-top:2px;
+    background:var(--seg);
   }
   .spd button{
     height:26px;padding:0 9px;border-radius:8px;
@@ -92,6 +96,29 @@
     transition:background .15s,color .15s;
   }
   .spd button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+
+  /* 새 문장 추가 — 어느 탭에서든 보이는 36px 버튼(accent Soft Outline) */
+  .addbtn{
+    width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;
+    border-radius:10px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);
+    transition:background .15s,opacity .15s;
+  }
+  .addbtn svg{width:19px;height:19px}
+  .addbtn:active{opacity:.78}
+
+  /* 다크모드 전환 — Soft Outline 36px, 헤더 높이를 늘리지 않는다.
+     라이트에서는 🌙(다크로), 다크에서는 ☀️(라이트로) 아이콘 하나만 보인다. */
+  .thm{
+    width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;
+    border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  .thm svg{width:17px;height:17px}
+  .thm .i-sun{display:none}
+  .thm:active{background:var(--surface-2)}
+  html[data-theme="dark"] .thm{border-color:var(--listen-bd);background:var(--listen-bg);color:var(--listen-fg)}
+  html[data-theme="dark"] .thm .i-moon{display:none}
+  html[data-theme="dark"] .thm .i-sun{display:block}
 
   /* ---------- sticky search + tabs ---------- */
   .bar{
@@ -144,16 +171,6 @@
   }
 
   /* 내 문장 탭 — 추가 버튼 */
-  .mine-bar{margin-top:10px}
-  .add{
-    display:flex;align-items:center;justify-content:center;gap:7px;
-    width:100%;height:44px;padding:0 12px;border-radius:12px;
-    background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);
-    font-size:14px;font-weight:800;letter-spacing:-.02em;
-    transition:background .15s,opacity .15s;
-  }
-  .add svg{width:18px;height:18px;flex:0 0 auto}
-  .add:active{opacity:.82}
   .list{margin-top:8px}
   .grp{margin-top:18px}
   .grp:first-child{margin-top:0}
@@ -329,7 +346,7 @@
     appearance:none;-webkit-appearance:none;resize:none;
   }
   .fld textarea{min-height:76px}
-  .fld-jp textarea{min-height:82px;font-size:17px;font-weight:700;line-height:1.5;color:var(--jp)}
+  .fld-ko textarea{min-height:92px;font-size:16.5px;font-weight:700;line-height:1.5;color:var(--ink)}
   .fld input{height:46px}
   .fld textarea::placeholder,.fld input::placeholder{color:var(--muted);font-weight:500}
   .fld textarea:focus,.fld input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
@@ -340,6 +357,7 @@
   .btn-ghost:active{background:var(--surface-2)}
   .btn-fill{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent)}
   .btn-fill:active{opacity:.86}
+  .btn-fill[disabled]{opacity:.55;cursor:default}
   .btn-danger{background:var(--danger);border:1px solid var(--danger);color:#FFFFFF}
   .btn-danger:active{opacity:.86}
   .ed-tip{margin:14px 2px 0;font-size:11px;font-weight:600;line-height:1.5;color:var(--muted);letter-spacing:-.01em}

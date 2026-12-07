@@ -41,6 +41,294 @@
   }
   function isFav(id) { return favs.indexOf(id) !== -1; }
 
+  /* ---------- 테마 (라이트 · 다크) ----------
+     head 인라인 스크립트가 첫 페인트 전에 data-theme을 정해 둔다(저장값 우선, 없으면 기기 설정).
+     여기서는 버튼 표시를 맞추고, 누를 때마다 뒤집어 phrase_theme에 저장한다. */
+  var THEME_KEY = 'phrase_theme';
+  var THEME_COLOR = { light: '#F5F7FC', dark: '#0E131C' };
+
+  function storedTheme() {
+    try {
+      var t = LS.getItem(THEME_KEY);
+      return (t === 'dark' || t === 'light') ? t : null;
+    } catch (e) { return null; }
+  }
+  function currentTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  }
+  function applyTheme(t, persist) {
+    var dark = t === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var b = $('thmT');
+    if (b) {
+      var label = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+      b.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      b.setAttribute('aria-label', label);
+      b.setAttribute('title', label);
+    }
+    var m = $('tc');
+    if (m) m.setAttribute('content', dark ? THEME_COLOR.dark : THEME_COLOR.light);
+    if (persist) { try { LS.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {} }
+  }
+  function toggleTheme() {
+    /* 화면이 통째로 바뀌고 아이콘도 뒤집히니 따로 토스트는 띄우지 않는다. */
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+  }
+  /* 아직 직접 고르지 않았으면 기기 설정이 바뀔 때 같이 따라간다. */
+  function watchSystemTheme() {
+    try {
+      if (!window.matchMedia) return;
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var on = function (e) { if (!storedTheme()) applyTheme(e.matches ? 'dark' : 'light', false); };
+      if (mq.addEventListener) mq.addEventListener('change', on);
+      else if (mq.addListener) mq.addListener(on);
+    } catch (e) {}
+  }
+
+  /* ---------- 자동 번역 (한국어 → 일본어 + 한글 발음) ----------
+     미니앱에서는 app.py 의 api/translate 를 쓰고, GitHub Pages 처럼 백엔드가 없는 곳에서는
+     백엔드가 404라 구글 번역 엔드포인트를 직접 부른다(client=at, CORS 허용 확인됨). */
+  var TR_MS = 9000;
+
+  function fetchJSON(url, opts, ms) {
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var o = { cache: 'no-store' }, k;
+    if (opts) for (k in opts) o[k] = opts[k];
+    if (ctl) o.signal = ctl.signal;
+    var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, ms || TR_MS);
+    return fetch(url, o).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+
+  function apiTranslate(ko) {
+    return fetchJSON('api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ko: ko })
+    }).then(function (d) {
+      if (!d || !d.ok || !d.ja) throw new Error('api');
+      return { ja: d.ja, rom: d.rom || romajiToHangul(d.romaji || '') };
+    });
+  }
+
+  /* 구글 엔드포인트 두 곳 — 한쪽이 429로 막히면(cache=no-store라 금방 드러난다) 다음 것으로. */
+  var GOOGLE = [
+    'https://clients5.google.com/translate_a/single?client=dict-chrome-ex',
+    'https://translate.googleapis.com/translate_a/single?client=at'
+  ];
+
+  function googleOnce(base, text, sl, tl, withRom) {
+    var url = base + '&sl=' + sl + '&tl=' + tl + '&dt=t' +
+              (withRom ? '&dt=rm' : '') + '&q=' + encodeURIComponent(text);
+    return fetchJSON(url, null, 5000).then(function (d) {
+      var chunks = (d && d[0]) || [], t = '', rm = '';
+      for (var i = 0; i < chunks.length; i++) {
+        var c = chunks[i];
+        if (!c) continue;
+        if (typeof c[0] === 'string') t += c[0];
+        if (withRom && typeof c[3] === 'string' && c[3]) rm = c[3];
+      }
+      if (!t.trim()) throw new Error('empty');
+      return { t: t.trim(), rom: rm.trim() };
+    });
+  }
+
+  function googleTranslate(text, sl, tl, withRom) {
+    var i = 0;
+    function attempt() {
+      if (i >= GOOGLE.length) return Promise.reject(new Error('google'));
+      var base = GOOGLE[i++];
+      return googleOnce(base, text, sl, tl, withRom).catch(attempt);
+    }
+    return attempt();
+  }
+
+  function mymemoryTranslate(text, sl, tl) {
+    var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) +
+              '&langpair=' + sl + '%7C' + tl;
+    return fetchJSON(url, null, 6000).then(function (d) {
+      var t = (d && d.responseData && d.responseData.translatedText) || '';
+      if (!t) throw new Error('empty');
+      return t.trim();
+    });
+  }
+
+  function webTranslate(ko) {
+    return googleTranslate(ko, 'ko', 'ja', false).then(function (a) {
+      return a.t;
+    }, function () {
+      return mymemoryTranslate(ko, 'ko', 'ja');
+    }).then(function (ja) {
+      /* 발음은 구글의 로마자 표기를 한글로 옮긴다. 그것까지 막히면 발음 없이 문장만 담는다. */
+      return googleTranslate(ja, 'ja', 'en', true).then(function (b) {
+        return { ja: ja, rom: romajiToHangul(b.rom) };
+      }, function () { return { ja: ja, rom: '' }; });
+    });
+  }
+
+  /* 미니앱 런타임은 첫 스크립트 전에 GET api/load 의 답을 window.initialData 로 넣어 준다.
+     그것이 있으면 백엔드가 있는 미니앱이므로 api/translate 를 먼저 쓰고(정적 웹에서는 404 콘솔 소음이 남지 않는다),
+     없으면 정적 웹이므로 브라우저에서 바로 번역한다. 그쪽이 막혔을 때만 백엔드를 마지막으로 한 번 더 시도한다. */
+  function translateKo(ko) {
+    if (typeof window.initialData === 'undefined') {
+      return webTranslate(ko).catch(function () { return apiTranslate(ko); });
+    }
+    return apiTranslate(ko).catch(function () { return webTranslate(ko); });
+  }
+
+  /* ---------- 로마자 → 한글 음차 (app.py 의 romaji_to_hangul 과 같은 표·규칙) ---------- */
+  var RV_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  var RV_JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  var RV_JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+  var RV_MORA = {
+    a: ['ㅇ', 'ㅏ'], i: ['ㅇ', 'ㅣ'], u: ['ㅇ', 'ㅜ'], e: ['ㅇ', 'ㅔ'], o: ['ㅇ', 'ㅗ'],
+    ka: ['ㅋ', 'ㅏ'], ki: ['ㅋ', 'ㅣ'], ku: ['ㅋ', 'ㅜ'], ke: ['ㅋ', 'ㅔ'], ko: ['ㅋ', 'ㅗ'],
+    kya: ['ㅋ', 'ㅑ'], kyu: ['ㅋ', 'ㅠ'], kyo: ['ㅋ', 'ㅛ'], kye: ['ㅋ', 'ㅖ'],
+    ga: ['ㄱ', 'ㅏ'], gi: ['ㄱ', 'ㅣ'], gu: ['ㄱ', 'ㅜ'], ge: ['ㄱ', 'ㅔ'], go: ['ㄱ', 'ㅗ'],
+    gya: ['ㄱ', 'ㅑ'], gyu: ['ㄱ', 'ㅠ'], gyo: ['ㄱ', 'ㅛ'],
+    sa: ['ㅅ', 'ㅏ'], shi: ['ㅅ', 'ㅣ'], si: ['ㅅ', 'ㅣ'], su: ['ㅅ', 'ㅡ'],
+    se: ['ㅅ', 'ㅔ'], so: ['ㅅ', 'ㅗ'],
+    sha: ['ㅅ', 'ㅑ'], shu: ['ㅅ', 'ㅠ'], she: ['ㅅ', 'ㅖ'], sho: ['ㅅ', 'ㅛ'],
+    sya: ['ㅅ', 'ㅑ'], syu: ['ㅅ', 'ㅠ'], syo: ['ㅅ', 'ㅛ'],
+    za: ['ㅈ', 'ㅏ'], ji: ['ㅈ', 'ㅣ'], zi: ['ㅈ', 'ㅣ'], zu: ['ㅈ', 'ㅡ'],
+    ze: ['ㅈ', 'ㅔ'], zo: ['ㅈ', 'ㅗ'],
+    ja: ['ㅈ', 'ㅏ'], ju: ['ㅈ', 'ㅜ'], je: ['ㅈ', 'ㅔ'], jo: ['ㅈ', 'ㅗ'],
+    jya: ['ㅈ', 'ㅑ'], jyu: ['ㅈ', 'ㅠ'], jyo: ['ㅈ', 'ㅛ'],
+    ta: ['ㅌ', 'ㅏ'], chi: ['ㅊ', 'ㅣ'], ti: ['ㅊ', 'ㅣ'], tsu: ['ㅊ', 'ㅡ'],
+    tu: ['ㅊ', 'ㅡ'], te: ['ㅌ', 'ㅔ'], to: ['ㅌ', 'ㅗ'],
+    cha: ['ㅊ', 'ㅏ'], chu: ['ㅊ', 'ㅜ'], che: ['ㅊ', 'ㅔ'], cho: ['ㅊ', 'ㅗ'],
+    tya: ['ㅊ', 'ㅑ'], tyu: ['ㅊ', 'ㅠ'], tyo: ['ㅊ', 'ㅛ'],
+    da: ['ㄷ', 'ㅏ'], di: ['ㅈ', 'ㅣ'], du: ['ㅈ', 'ㅡ'], de: ['ㄷ', 'ㅔ'], do: ['ㄷ', 'ㅗ'],
+    na: ['ㄴ', 'ㅏ'], ni: ['ㄴ', 'ㅣ'], nu: ['ㄴ', 'ㅜ'], ne: ['ㄴ', 'ㅔ'], no: ['ㄴ', 'ㅗ'],
+    nya: ['ㄴ', 'ㅑ'], nyu: ['ㄴ', 'ㅠ'], nyo: ['ㄴ', 'ㅛ'],
+    ha: ['ㅎ', 'ㅏ'], hi: ['ㅎ', 'ㅣ'], fu: ['ㅎ', 'ㅜ'], hu: ['ㅎ', 'ㅜ'],
+    he: ['ㅎ', 'ㅔ'], ho: ['ㅎ', 'ㅗ'],
+    hya: ['ㅎ', 'ㅑ'], hyu: ['ㅎ', 'ㅠ'], hyo: ['ㅎ', 'ㅛ'],
+    ba: ['ㅂ', 'ㅏ'], bi: ['ㅂ', 'ㅣ'], bu: ['ㅂ', 'ㅜ'], be: ['ㅂ', 'ㅔ'], bo: ['ㅂ', 'ㅗ'],
+    bya: ['ㅂ', 'ㅑ'], byu: ['ㅂ', 'ㅠ'], byo: ['ㅂ', 'ㅛ'],
+    pa: ['ㅍ', 'ㅏ'], pi: ['ㅍ', 'ㅣ'], pu: ['ㅍ', 'ㅜ'], pe: ['ㅍ', 'ㅔ'], po: ['ㅍ', 'ㅗ'],
+    pya: ['ㅍ', 'ㅑ'], pyu: ['ㅍ', 'ㅠ'], pyo: ['ㅍ', 'ㅛ'],
+    ma: ['ㅁ', 'ㅏ'], mi: ['ㅁ', 'ㅣ'], mu: ['ㅁ', 'ㅜ'], me: ['ㅁ', 'ㅔ'], mo: ['ㅁ', 'ㅗ'],
+    mya: ['ㅁ', 'ㅑ'], myu: ['ㅁ', 'ㅠ'], myo: ['ㅁ', 'ㅛ'],
+    ya: ['ㅇ', 'ㅑ'], yu: ['ㅇ', 'ㅠ'], yo: ['ㅇ', 'ㅛ'], ye: ['ㅇ', 'ㅖ'], yi: ['ㅇ', 'ㅣ'],
+    ra: ['ㄹ', 'ㅏ'], ri: ['ㄹ', 'ㅣ'], ru: ['ㄹ', 'ㅜ'], re: ['ㄹ', 'ㅔ'], ro: ['ㄹ', 'ㅗ'],
+    rya: ['ㄹ', 'ㅑ'], ryu: ['ㄹ', 'ㅠ'], ryo: ['ㄹ', 'ㅛ'],
+    wa: ['ㅇ', 'ㅘ'], wi: ['ㅇ', 'ㅟ'], we: ['ㅇ', 'ㅞ'], wo: ['ㅇ', 'ㅝ'],
+    fa: ['ㅍ', 'ㅏ'], fi: ['ㅍ', 'ㅣ'], fe: ['ㅍ', 'ㅔ'], fo: ['ㅍ', 'ㅗ'],
+    va: ['ㅂ', 'ㅏ'], vi: ['ㅂ', 'ㅣ'], vu: ['ㅂ', 'ㅜ'], ve: ['ㅂ', 'ㅔ'], vo: ['ㅂ', 'ㅗ']
+  };
+  var RV_KEYS = Object.keys(RV_MORA).sort(function (a, b) { return b.length - a.length; });
+  var RV_VOWELS = 'aiueo';
+  var RV_GEMI = { k: 'ㄱ', g: 'ㄱ', s: 'ㅅ', t: 'ㅅ', p: 'ㅂ', b: 'ㅂ', d: 'ㄷ',
+                  z: 'ㅅ', c: 'ㅅ', j: 'ㅅ', m: 'ㅁ', n: 'ㄴ', r: 'ㄹ', f: 'ㅂ', h: 'ㅅ' };
+  var RV_DIGIT = { 0: 'zero', 1: 'ichi', 2: 'ni', 3: 'san', 4: 'yon', 5: 'go',
+                   6: 'roku', 7: 'nana', 8: 'hachi', 9: 'kyu' };
+  var RV_TSU = { 1: 'hitotsu', 2: 'futatsu', 3: 'mittsu', 4: 'yottsu', 5: 'itsutsu',
+                 6: 'muttsu', 7: 'nanatsu', 8: 'yattsu', 9: 'kokonotsu', 10: 'to' };
+
+  function rvSyl(cho, jung) {
+    return String.fromCharCode(0xAC00 + (RV_CHO.indexOf(cho) * 21 + RV_JUNG.indexOf(jung)) * 28);
+  }
+  function rvWithJong(s, jong) {
+    if (!s) return s;
+    var c = s.charCodeAt(s.length - 1);
+    if (c < 0xAC00 || c > 0xD7A3) return s + jong;
+    if ((c - 0xAC00) % 28) return s;
+    return s.slice(0, -1) + String.fromCharCode(c + RV_JONG.indexOf(jong));
+  }
+  function rvNumber(num) {
+    var n = parseInt(num, 10);
+    if (!isFinite(n)) return '';
+    if (n === 0) return 'zero';
+    if (n > 9999) return String(n);
+    var out = '';
+    var sen = Math.floor(n / 1000); n %= 1000;
+    if (sen) out += (sen === 1 ? '' : sen === 3 ? 'san' : sen === 8 ? 'hassen' : RV_DIGIT[sen]) + 'sen';
+    var hy = Math.floor(n / 100); n %= 100;
+    if (hy) {
+      out += (hy === 1 ? '' : hy === 3 ? 'sanbyaku' : hy === 6 ? 'roppyaku' : hy === 8 ? 'happyaku' : RV_DIGIT[hy]);
+      if (hy !== 3 && hy !== 6 && hy !== 8) out += 'hyaku';
+    }
+    var ju = Math.floor(n / 10); n %= 10;
+    if (ju) out += (ju === 1 ? '' : RV_DIGIT[ju]) + 'ju';
+    if (n) out += RV_DIGIT[n];
+    return out;
+  }
+  function rvWord(w) {
+    var out = '', i = 0, n = w.length, lastJung = '';
+    while (i < n) {
+      var c = w.charAt(i);
+      if (w.substr(i, 3) === 'tch') { out = rvWithJong(out, 'ㅅ'); i += 1; continue; }
+      if (i + 1 < n && c === w.charAt(i + 1) && RV_GEMI[c]) {
+        out = rvWithJong(out, RV_GEMI[c]); i += 1; continue;
+      }
+      var nx = i + 1 < n ? w.charAt(i + 1) : '';
+      if (c === 'n' && (nx === '' || (nx !== 'y' && RV_VOWELS.indexOf(nx) === -1))) {
+        if (!out) { out = '은'; }
+        else {
+          var b1 = out;
+          out = rvWithJong(out, 'ㄴ');
+          if (out === b1) out = b1 + 'ㄴ';
+        }
+        i += 1; continue;
+      }
+      if (c === 'm' && nx && RV_VOWELS.indexOf(nx) === -1 && nx !== 'y') {
+        var b2 = out;
+        out = rvWithJong(out, 'ㄴ');
+        if (out === b2) out = b2 + 'ㄴ';
+        i += 1; continue;
+      }
+      var hit = null;
+      for (var k = 0; k < RV_KEYS.length; k++) {
+        if (w.substr(i, RV_KEYS[k].length) === RV_KEYS[k]) { hit = RV_KEYS[k]; break; }
+      }
+      if (hit) {
+        if (hit === 'u' && lastJung === 'ㅗ') { i += 1; continue; }
+        out += rvSyl(RV_MORA[hit][0], RV_MORA[hit][1]);
+        lastJung = RV_MORA[hit][1];
+        i += hit.length;
+      } else {
+        i += 1;
+      }
+    }
+    return out;
+  }
+  function rvToken(tok) {
+    var tail = '';
+    var m = tok.match(/[.,?!~]+$/);
+    if (m) { tail = m[0]; tok = tok.slice(0, tok.length - tail.length); }
+    var body = '';
+    var dm = tok.match(/^(\d+)(.*)$/);
+    if (dm) {
+      var rest = dm[2];
+      if (rest.indexOf('tsu') === 0) {
+        body += rvWord(RV_TSU[parseInt(dm[1], 10)] || rvNumber(dm[1]));
+        rest = rest.slice(3);
+      } else {
+        body += rvWord(rvNumber(dm[1]));
+      }
+      tok = rest;
+    }
+    return body + rvWord(tok) + tail;
+  }
+  function romajiToHangul(src) {
+    if (!src) return '';
+    var s = String(src).toLowerCase()
+      .replace(/[āàáâ]/g, 'a').replace(/[īìíî]/g, 'i').replace(/[ūùúû]/g, 'u')
+      .replace(/[ēèéê]/g, 'e').replace(/[ōòóô]/g, 'o')
+      .replace(/[’'`]/g, '').replace(/、/g, ',').replace(/。/g, '.')
+      .replace(/？/g, '?').replace(/！/g, '!');
+    var words = s.split(/\s+/), out = [], w;
+    for (var i = 0; i < words.length; i++) {
+      w = rvToken(words[i]);
+      if (w) out.push(w);
+    }
+    return out.join(' ');
+  }
+
   /* ---------- 내 문장 저장 ---------- */
   function loadMine() {
     var out = [];
@@ -427,7 +715,6 @@
     }
 
     list.innerHTML = html;
-    $('mineBar').hidden = !manage;
 
     $('empty').hidden = items.length > 0;
     if (!items.length) {
@@ -435,7 +722,7 @@
       var s = $('empty').querySelector('span');
       if (state.cat === 'mine' && !state.favOnly && !state.q) {
         b.textContent = '아직 내 문장이 없어요';
-        s.textContent = '위의 새 문장 추가를 눌러 자주 쓰는 말을 담아 두세요.';
+        s.textContent = '오른쪽 위 ＋ 를 눌러 자주 쓰는 말을 한국어로 담아 두세요.';
       } else if (state.favOnly && !state.q) {
         b.textContent = '즐겨찾기한 문장이 없어요';
         s.textContent = '문장 카드 오른쪽 ☆을 누르면 여기에 모입니다.';
@@ -515,69 +802,111 @@
   /* ---------- 내 문장 편집 ---------- */
   var editingId = null;
   var deleteId = null;
+  var saveSeq = 0;          /* 번역을 기다리는 동안 닫기·취소를 하면 늦게 온 답을 버리는 표 */
+  var busy = false;
+
+  function setBusy(on) {
+    busy = on;
+    var b = $('edSave');
+    if (!b) return;
+    b.disabled = on;
+    b.textContent = on ? '번역 중…' : '번역해서 저장';
+  }
 
   function openEditor(id) {
     var p = id ? BY_ID[id] : null;
     editingId = p ? p.id : null;
+    saveSeq++;
+    setBusy(false);
     if (state.q) {                     /* 검색어 때문에 저장한 문장이 가려지지 않게 */
       state.q = '';
       $('q').value = '';
       $('clr').hidden = true;
     }
     $('edTitle').textContent = p ? '문장 수정' : '새 문장';
-    $('edJp').value = p ? p.jp : '';
     $('edKo').value = p ? p.ko : '';
-    $('edRom').value = p ? p.rom : '';
     $('edNote').value = p ? p.note : '';
     $('edErr').hidden = true;
     $('edit').hidden = false;
     document.documentElement.classList.add('lock');
     setTimeout(function () {
-      try { $('edJp').focus(); } catch (e) {}
+      try { $('edKo').focus(); } catch (e) {}
     }, 80);
   }
 
   function closeEditor() {
     if ($('edit').hidden) return;
+    saveSeq++;                          /* 진행 중이던 번역 결과는 버린다 */
+    setBusy(false);
     $('edit').hidden = true;
     editingId = null;
     document.documentElement.classList.remove('lock');
-    try { $('edJp').blur(); $('edKo').blur(); $('edRom').blur(); $('edNote').blur(); } catch (e) {}
+    try { $('edKo').blur(); $('edNote').blur(); } catch (e) {}
   }
 
   function editorError(msg, focusId) {
     var el = $('edErr');
     el.textContent = msg;
     el.hidden = false;
-    try { $(focusId || 'edJp').focus(); } catch (e) {}
+    try { $(focusId || 'edKo').focus(); } catch (e) {}
   }
 
-  function saveEditor() {
-    var jp = $('edJp').value.trim();
-    var ko = $('edKo').value.trim();
-    if (!jp && !ko) { editorError('일본어 문장과 한국어 뜻을 입력해 주세요.', 'edJp'); return; }
-    if (!jp) { editorError('일본어 문장을 입력해 주세요.', 'edJp'); return; }
-    if (!ko) { editorError('한국어 뜻을 입력해 주세요.', 'edKo'); return; }
-
-    var wasEdit = !!editingId;
-    var old = editingId ? BY_ID[editingId] : null;
+  /* 일본어·한글 발음은 번역으로 채워지므로 폼에는 한국어와 메모만 둔다. */
+  function finishSave(old, ko, note, ja, rom) {
     var rec = {
-      id: editingId || newMineId(),
-      jp: jp,
+      id: old ? old.id : newMineId(),
+      jp: ja,
       ko: ko,
-      rom: $('edRom').value.trim(),
-      note: $('edNote').value.trim(),
+      rom: rom || '',
+      note: note,
       t: (old && old.t) ? old.t : Date.now()
     };
     if (!saveMine(rec)) {
-      editorError('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.', 'edJp');
+      editorError('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.', 'edKo');
       return;
     }
+    var wasEdit = !!old;
     closeEditor();
     reloadMine();
     if (curId === rec.id) stopPlay();
+    if (!wasEdit) {                     /* 어느 탭에서 담든 바로 보이도록 내 문장 탭으로 */
+      state.cat = 'mine';
+      syncTabs();
+      window.scrollTo(0, 0);
+    }
     render();
-    toast(wasEdit ? '문장을 고쳤어요' : '내 문장에 담았어요');
+    toast(wasEdit ? '문장을 고쳤어요' : '번역해서 내 문장에 담았어요');
+  }
+
+  function saveEditor() {
+    if (busy) return;
+    var ko = $('edKo').value.trim();
+    var note = $('edNote').value.trim();
+    if (!ko) { editorError('한국어 문장을 입력해 주세요.', 'edKo'); return; }
+
+    var old = editingId ? BY_ID[editingId] : null;
+    /* 한국어를 그대로 두고 메모만 고쳤다면 번역을 다시 부르지 않는다. */
+    if (old && old.jp && norm(old.ko) === norm(ko)) {
+      finishSave(old, ko, note, old.jp, old.rom);
+      return;
+    }
+
+    var seq = ++saveSeq;
+    $('edErr').hidden = true;
+    setBusy(true);
+    translateKo(ko).then(function (res) {
+      if (seq !== saveSeq) return;
+      setBusy(false);
+      if (!res || !res.ja) {
+        editorError('일본어로 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'edKo');
+        return;
+      }
+      finishSave(old, ko, note, res.ja, res.rom);
+    }, function fail() {
+      if (seq !== saveSeq) return;
+      setBusy(false);
+      editorError('일본어로 바꾸지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', 'edKo');
+    });
   }
 
   function askDelete(id) {
@@ -657,6 +986,8 @@
     });
   });
 
+  $('thmT').addEventListener('click', toggleTheme);
+
   $('list').addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-act]') : null;
     if (!b) return;
@@ -686,14 +1017,14 @@
     if (id) play(id);
   });
 
-  $('addMine').addEventListener('click', function () { openEditor(null); });
+  $('addBtn').addEventListener('click', function () { openEditor(null); });
   $('edX').addEventListener('click', closeEditor);
   $('edCancel').addEventListener('click', closeEditor);
   $('edForm').addEventListener('submit', function (e) {
     e.preventDefault();
     saveEditor();
   });
-  ['edJp', 'edKo', 'edRom', 'edNote'].forEach(function (id) {
+  ['edKo', 'edNote'].forEach(function (id) {
     $(id).addEventListener('input', function () {
       if (!$('edErr').hidden) $('edErr').hidden = true;
     });
@@ -718,6 +1049,8 @@
 
   /* ---------- init ---------- */
   (function init() {
+    applyTheme(currentTheme(), false);
+    watchSystemTheme();
     try {
       var s = parseFloat(LS.getItem(SPD_KEY));
       if (s === 0.8) state.speed = 0.8;
