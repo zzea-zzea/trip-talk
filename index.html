@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>오사카 회화</title>
+<!-- 2026-12-07 · 파비콘(SVG data URI) + 홈 화면 아이콘(180×180 PNG) -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563EB'/%3E%3Cpath d='M36 11h13a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-3l3 7-8-7h-5a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5z' fill='%23B9CAF6'/%3E%3Cpath d='M11 21a7 7 0 0 1 7-7h14a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-9l-9 10v-10h-1a2 2 0 0 1-2-2z' fill='%23fff'/%3E%3Ccircle cx='19' cy='25' r='2.6' fill='%232563EB'/%3E%3Ccircle cx='27.5' cy='25' r='2.6' fill='%232563EB'/%3E%3Ccircle cx='36' cy='25' r='2.6' fill='%232563EB'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0BAMAAADP4xsBAAAAMFBMVEX////5+v7p7/3M2vq5yva1yvivxfekvPWTsvWGqPNlkfBGeu4zbewrZ+smY+slY+vrwe9LAAAEG0lEQVR42u2ZT2hcRRzHP++9zSb2tBKhrXp4pVpsBNkiLeS2yBrjLTSmd2looRasPRVBEEqtClWwSUFQkYgXqVr8Ww1ptzeLrd1DhZIY+g4qqBDjoX82m93x8JLty+6b92bn7UAPM5cdZvb32e/7ze/N7zezjsBUc7Foi7Zoi7Zoi7Zoi7Zoi74f0bluDWavLgYdg9u37y51DDpd1tfnT8WPe8dKGR1yWUKm8VY1G3r1rHzqg2zon6vyuflKFnTji4RJMZcJXU2avZoFPZs4W6+oxfXsvzc7Bz9zeDCBfbGkgF44JvOqu22bqkdi0fPPBTLz5iJStkj3dV1OBhaDDOgzQeJyLSqiY/aQ2kBKoAzukuwj59NUv5kWg0vLSqHaqbqeTzV6qKin+vt0PUt6WUa8nG7UXNZC1wMFq0ALfVnFakkLfUHFSskjHeiPjRULq0puVHJ2O7qhpkjHIatqaKGB7uG1nyZaR/WSOdWBObQt3aUzh+Z+bNUVr879sL77O2/f67enleQsc2kdN/QrrGxebvX/2hKOP3kdbux0n4lB932npNqbBvIzYf9TYHPYz30DPDGjolqGzpcARgDoLwKMh+M+wF4V58rQe8JH9AEmwh/wAU4AMFCIsxlXQx8JZ48AjIVuGQMIV9Arxdn4auhCZ98HnGIsJXzEUlfoQoRTAJyCHP20YlwHkY+1s0AVaK6V55WYmBrvDl2JpJRoP+bkMVJURH8Y5pwqwDuR/ruyYiV/VPUgPQ/A3WWABQBuhMe7SD/aHj+gvIesnLunvVYB+Dz8sSrAR23f3n3wTMy+Ija21vp4F4X4ev1hrwnxyVq//5oQM+SEqE+Wy+Vy+Xkha9LtCXff361KyptcaPUHX1i4QK4OP70G4L7vK9bXl0pqdx11aJ6sALw01vtU4E7I4jB7ltkxBnDFSAI7kFjKZUL3vdJ6lXqedkf8BGdnQ+f2A7+YKRb2lOSn34xod0K+jppoJxKAjUpP0W40AKuG0H0vMmfGIbDPb5hC5/Y3gl6iH4vmgaeqvURHN1JvsqfoDelqx6OSs5QkgSU2b6NRPTaB6anuVykL9NDPGjvLuK8bQ28tGkNPqb1WbcXCf4V0m023tA53noLJt4oP1xaMtXSLw0KttaObfhp5SGiixVcp5GGhjW4cT1jIwdGzQh8thLgdjaAvhW6L+w/szqauA03nlZnWLyRSVA/cMXbVchBTqnP/FEypHs5ATka77xm71hoqmkI7pzNVsUnL+Mjvxu75pjClOsM7nqb6BKZU52uYUj2KKdXeb74p1cNZyVK0expT6J1FU2hnKjNZtowP/4Ep1dOYUv3AbUypfgNTqgs1TKkexZTqlT99U+geNfsfmEVbtEVbtEVbtEVbtEVbtEVbtEVb9P2B/h+K8YPEePHvHAAAAABJRU5ErkJggg==">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hd wrap">
+  <div class="hd-top">
+    <div class="hd-l">
+      <span class="kicker">OSAKA <span>·</span> 12.08 — 12.11</span>
+      <h1>오사카 회화</h1>
+    </div>
+    <div class="spd" role="group" aria-label="재생 속도">
+      <button type="button" data-speed="1" class="on" aria-pressed="true">1.0×</button>
+      <button type="button" data-speed="0.8" aria-pressed="false">0.8×</button>
+    </div>
+  </div>
+</header>
+
+<div class="bar" id="bar">
+  <div class="wrap">
+    <div class="srch">
+      <svg class="ic-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.8 15.8 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="한국어·발음으로 찾기" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="문장 검색">
+      <button class="clr" id="clr" type="button" hidden aria-label="검색어 지우기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="favt" id="favT" type="button" aria-pressed="false" aria-label="즐겨찾기만 보기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="상황"></div>
+  </div>
+</div>
+
+<main class="wrap" id="main">
+  <p class="cnt" id="cnt"></p>
+  <div class="list" id="list"></div>
+  <p class="empty" id="empty" hidden>
+    <b>찾는 문장이 없어요</b>
+    <span>다른 말로 검색하거나 상황 탭을 바꿔 보세요.</span>
+  </p>
+  <p class="foot">음성은 인터넷 없이 재생됩니다</p>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shJp" hidden>
+  <div class="sh-hd">
+    <span class="sh-k">점원에게 이 화면을 보여 주세요</span>
+    <button class="sh-x" id="shX" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="sh-body">
+    <p class="sh-jp" id="shJp"></p>
+    <p class="sh-ko" id="shKo"></p>
+    <p class="sh-rom" id="shRom"></p>
+  </div>
+  <div class="sh-ft">
+    <button class="sh-play" id="shPlay" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+      <span>듣기</span>
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<audio id="ply" preload="auto" playsinline webkit-playsinline></audio>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
