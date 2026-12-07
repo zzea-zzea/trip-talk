@@ -246,10 +246,13 @@ def load():
     return jsonify(ok=True)
 
 
-@app.post('/api/translate')
+@app.route('/api/translate', methods=['GET', 'POST'])
 def translate():
-    body = request.get_json(silent=True) or {}
-    ko = (body.get('ko') or '').strip()
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        ko = (body.get('ko') or '').strip()
+    else:
+        ko = (request.args.get('ko') or '').strip()
     if not ko:
         return jsonify(ok=False, error='empty'), 400
     if len(ko) > 200:

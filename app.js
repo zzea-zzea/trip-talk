@@ -104,11 +104,8 @@
   }
 
   function apiTranslate(ko) {
-    return fetchJSON('api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ko: ko })
-    }).then(function (d) {
+    /* GET 으로 부른다 — 본문·프리플라이트 없이 가장 단순한 형태(백엔드는 POST 도 받는다). */
+    return fetchJSON('api/translate?ko=' + encodeURIComponent(ko)).then(function (d) {
       if (!d || !d.ok || !d.ja) throw new Error('api');
       return { ja: d.ja, rom: d.rom || romajiToHangul(d.romaji || '') };
     });
