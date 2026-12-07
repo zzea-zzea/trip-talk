@@ -1,7 +1,7 @@
 """오사카 회화 — 한국어 문장을 일본어 + 한글 발음으로 바꿔 주는 백엔드.
 
-페이지(app.js)는 새 문장을 저장할 때 POST api/translate 로 {ko}를 보내고
-{ok, ja, romaji, rom} 을 받는다. 인터넷이 없거나 구글 쪽이 막히면 ok=false 로 답한다.
+페이지(app.js)는 새 문장을 저장할 때 api/translate?ko=... 를 불러
+{ok, ja, romaji, rom} 을 받는다(POST 로 {ko} JSON 을 보내도 된다). 인터넷이 없거나 구글 쪽이 막히면 ok=false 로 답한다.
 
 - 번역: translate.googleapis.com 의 translate_a/single (client=at, sl=ko, tl=ja)
 - 발음: 같은 엔드포인트로 일본어의 로마자 표기를 받아(dt=rm) 한글 음차로 옮긴다.
